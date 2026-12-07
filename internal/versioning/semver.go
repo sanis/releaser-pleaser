@@ -1,7 +1,9 @@
 package versioning
 
 import (
+	"context"
 	"fmt"
+	"log/slog"
 	"regexp"
 	"slices"
 	"strings"
@@ -63,8 +65,16 @@ func (s semVer) NextVersion(r git.Releases, versionBump VersionBump, nextVersion
 	}
 
 	if s.prereleaseID != "" {
+		// Never propose a version at or below the highest pre-release that already exists. The anchor
+		// (stable release plus bump) can be lower than that, e.g. when pre-releases were tagged by hand above
+		// the stable line, or when only a patch bump is needed but a higher pre-release exists. In that case we
+		// keep counting up the highest pre-release instead.
+		if compareCore(latest, next) > 0 {
+			next.Major, next.Minor, next.Patch = latest.Major, latest.Minor, latest.Patch
+		}
+
 		// Count up only from pre-releases of the same version, so the counter starts at 0 for each new version.
-		if latest.Major != next.Major || latest.Minor != next.Minor || latest.Patch != next.Patch {
+		if compareCore(latest, next) != 0 {
 			latest.Pre = nil
 		}
 
@@ -87,6 +97,14 @@ func (s semVer) NextVersion(r git.Releases, versionBump VersionBump, nextVersion
 	}
 
 	return s.versionPrefix(r) + next.String(), nil
+}
+
+// compareCore compares only major, minor and patch of the versions.
+func compareCore(a, b semver.Version) int {
+	a.Pre, a.Build = nil, nil
+	b.Pre, b.Build = nil, nil
+
+	return a.Compare(b)
 }
 
 // setNextPRVersion sets the pre-release of version to prType, counting up from the latest release if it is a
@@ -236,4 +254,55 @@ func (s semVer) IsPrerelease(version string) bool {
 	}
 
 	return false
+}
+
+// LatestReleasesByVersion picks the releases for a pre-release identifier by version order, instead of the order
+// the forge returned the tags in. Forges sort by tag creation or update time, which puts a stable tag created on
+// another branch ahead of a higher pre-release and makes the counter start over.
+//
+// Latest is the highest version of all tags that [IncludesTag] accepts, Stable is the highest stable one. TagNames
+// lists every tag, parseable or not, so that callers can detect a proposed version that is already taken.
+func LatestReleasesByVersion(ctx context.Context, log *slog.Logger, tags []git.Tag, prereleaseID string) git.Releases {
+	var (
+		releases      git.Releases
+		latestVersion semver.Version
+		stableVersion semver.Version
+	)
+	releases.TagNames = make([]string, 0, len(tags))
+
+	for i := range tags {
+		tag := &tags[i]
+		releases.TagNames = append(releases.TagNames, tag.Name)
+
+		version, err := semver.Parse(strings.TrimPrefix(tag.Name, "v"))
+		if err != nil {
+			log.WarnContext(
+				ctx, "unable to parse tag as semver, skipping",
+				"tag.name", tag.Name,
+				"tag.hash", tag.Hash,
+				"error", err,
+			)
+			continue
+		}
+
+		if !IncludesTag(version, prereleaseID) {
+			log.DebugContext(
+				ctx, "tag belongs to a different pre-release identifier, skipping",
+				"tag.name", tag.Name,
+				"tag.hash", tag.Hash,
+			)
+			continue
+		}
+
+		if releases.Latest == nil || version.Compare(latestVersion) > 0 {
+			releases.Latest = tag
+			latestVersion = version
+		}
+		if len(version.Pre) == 0 && (releases.Stable == nil || version.Compare(stableVersion) > 0) {
+			releases.Stable = tag
+			stableVersion = version
+		}
+	}
+
+	return releases
 }

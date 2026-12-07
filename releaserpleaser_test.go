@@ -87,6 +87,29 @@ func TestReconcileReleasePR_NoChangesSinceLatestPrerelease(t *testing.T) {
 	})
 }
 
+func TestReconcileReleasePR_ProposedTagExists(t *testing.T) {
+	stable := &git.Tag{Hash: "aaa", Name: "v1.2.0"}
+	feat := git.Commit{Hash: "ccc", Message: "feat: new feature"}
+
+	logger := slog.New(slog.DiscardHandler)
+	newRP := func(f *fakeForge, strategy versioning.Strategy) *ReleaserPleaser {
+		return New(f, logger, "staging", conventionalcommits.NewParser(logger), strategy, nil, nil)
+	}
+
+	t.Run("pre-release id fails before touching the release pull request", func(t *testing.T) {
+		f := &fakeForge{
+			// The tag for the proposed version exists although it was not picked as the latest release.
+			releases:     git.Releases{Latest: stable, Stable: stable, TagNames: []string{"v1.2.0", "v1.3.0-staging.0"}},
+			commitsSince: map[string][]git.Commit{stable.Name: {feat}},
+		}
+
+		err := newRP(f, versioning.SemVerWithPrereleaseID("staging", versioning.VersionPrefixAuto)).runReconcileReleasePR(t.Context())
+		require.ErrorIs(t, err, ErrorProposedTagExists)
+		require.ErrorContains(t, err, "v1.3.0-staging.0")
+		assert.Empty(t, f.closed)
+	})
+}
+
 func TestReleaseCommitSubjectRegex(t *testing.T) {
 	tests := []struct {
 		subject string

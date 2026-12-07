@@ -79,6 +79,11 @@ type Tag struct {
 type Releases struct {
 	Latest *Tag
 	Stable *Tag
+
+	// TagNames lists the names of every tag the forge knows about, if the forge looked at all of them. It is only
+	// filled when releases are picked by version order (pre-release identifier set), so that the next version can
+	// be checked against existing tags.
+	TagNames []string
 }
 
 type Author struct {
