@@ -1,0 +1,40 @@
+internal/forge/forgejo/forgejo.go
+  s_8a613c0212c246::t_a0521da1536bbc 96-105
+internal/forge/github/github.go
+  s_8a613c0212c246::t_a0521da1536bbc 109-118
+internal/forge/gitlab/gitlab.go
+  s_8a613c0212c246::t_a0521da1536bbc 110-119
+releaserpleaser.go
+  s_8a613c0212c246::t_09be280a3450de 260-266
+  s_8a613c0212c246::t_0b2b1bdccbd011 30
+internal/versioning/semver.go
+  s_8a613c0212c246::t_5215c63e77acae 68-75,77,102-107
+  s_8a613c0212c246::t_a0521da1536bbc 4,258-307
+  s_8a613c0212c246::t_09be280a3450de 6
+  s_8a613c0212c246::t_5f066a8e741dba 108-109,308
+releaserpleaser_test.go
+  s_8a613c0212c246::t_6cfb57b608f5ed 90-112
+internal/git/git.go
+  s_8a613c0212c246::t_5215c63e77acae 82-86
+internal/versioning/semver_test.go
+  s_8a613c0212c246::t_84790ef89e96d5 692,694,761-776,778-836
+  s_8a613c0212c246::t_1072ae36d12d90 777
+  s_8a613c0212c246::t_6cfb57b608f5ed 671-691,693,695-700
+  s_8a613c0212c246::t_616a0cf9cdec8d 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e5f25eafc523cf91a4e5da503fc058b268d4dfa4",
+  "prompts": {},
+  "sessions": {
+    "s_8a613c0212c246": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dedc78e5-8e62-4a8c-8ec9-751d902b5ef2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Justinas Bolys <justinas.bolys@mediatech.one>"
+    }
+  }
+}
