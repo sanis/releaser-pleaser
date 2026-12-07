@@ -105,7 +105,7 @@ func TestReconcileReleasePR_ProposedTagExists(t *testing.T) {
 
 		err := newRP(f, versioning.SemVerWithPrereleaseID("staging", versioning.VersionPrefixAuto)).runReconcileReleasePR(t.Context())
 		require.ErrorIs(t, err, ErrorProposedTagExists)
-		assert.ErrorContains(t, err, "v1.3.0-staging.0")
+		require.ErrorContains(t, err, "v1.3.0-staging.0")
 		assert.Empty(t, f.closed)
 	})
 }
