@@ -1,0 +1,19 @@
+releaserpleaser_test.go
+  s_8a613c0212c246::t_ad83bfc689213d 108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "baed948e58bc34454b8b87e3c7050a7514222458",
+  "prompts": {},
+  "sessions": {
+    "s_8a613c0212c246": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dedc78e5-8e62-4a8c-8ec9-751d902b5ef2",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Justinas Bolys <justinas.bolys@mediatech.one>"
+    }
+  }
+}
