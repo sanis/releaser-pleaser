@@ -2,6 +2,7 @@ package versioning
 
 import (
 	"fmt"
+	"log/slog"
 	"testing"
 
 	"github.com/blang/semver/v4"
@@ -667,6 +668,36 @@ func TestSemVerWithPrereleaseID_NextVersion(t *testing.T) {
 			want:        "v1.2.0-staging.1",
 			wantErr:     assert.NoError,
 		},
+		{
+			name: "latest pre-release above the stable anchor keeps counting",
+			releases: git.Releases{
+				Latest: &git.Tag{Name: "v39.0.2-staging.0"},
+				Stable: &git.Tag{Name: "v38.8.3"},
+			},
+			versionBump: MinorVersion,
+			want:        "v39.0.2-staging.1",
+			wantErr:     assert.NoError,
+		},
+		{
+			name: "patch bump below the latest pre-release does not go backwards",
+			releases: git.Releases{
+				Latest: &git.Tag{Name: "v39.0.2-staging.0"},
+				Stable: &git.Tag{Name: "v38.8.3"},
+			},
+			versionBump: PatchVersion,
+			want:        "v39.0.2-staging.1",
+			wantErr:     assert.NoError,
+		},
+		{
+			name: "bump above the latest pre-release restarts the counter",
+			releases: git.Releases{
+				Latest: &git.Tag{Name: "v38.9.0-staging.4"},
+				Stable: &git.Tag{Name: "v38.8.3"},
+			},
+			versionBump: MajorVersion,
+			want:        "v39.0.0-staging.0",
+			wantErr:     assert.NoError,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -726,4 +757,80 @@ func TestValidatePrereleaseID(t *testing.T) {
 			tt.wantErr(t, ValidatePrereleaseID(tt.id))
 		})
 	}
+}
+
+func TestSemVer_NextVersion_IgnoresHigherPrereleaseWithoutID(t *testing.T) {
+	// Without a pre-release identifier (the stable branch) the anchor stays the stable release, no matter how
+	// high other tags are. This must stay as it was before pre-release identifiers learned to look at the latest tag.
+	got, err := SemVer(VersionPrefixAuto).NextVersion(git.Releases{
+		Latest: &git.Tag{Name: "v39.0.2-rc.0"},
+		Stable: &git.Tag{Name: "v38.8.3"},
+	}, MinorVersion, NextVersionTypeUndefined)
+	require.NoError(t, err)
+	assert.Equal(t, "v38.9.0", got)
+
+	got, err = SemVer(VersionPrefixAuto).NextVersion(git.Releases{
+		Latest: &git.Tag{Name: "v39.0.2-rc.0"},
+		Stable: &git.Tag{Name: "v38.8.3"},
+	}, PatchVersion, NextVersionTypeRC)
+	require.NoError(t, err)
+	assert.Equal(t, "v38.8.4-rc.1", got) // counter continues from the latest tag, as before
+}
+
+func tagsFromNames(names ...string) []git.Tag {
+	tags := make([]git.Tag, 0, len(names))
+	for i, name := range names {
+		tags = append(tags, git.Tag{Hash: fmt.Sprintf("hash%d", i), Name: name})
+	}
+
+	return tags
+}
+
+func TestLatestReleasesByVersion(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+
+	t.Run("stable tag updated last does not hide a higher pre-release", func(t *testing.T) {
+		// The forge lists the most recently updated tag first: master released v38.8.1 after staging
+		// released v38.9.0-staging.0.
+		tags := tagsFromNames("v38.8.1", "v38.9.0-staging.0", "v38.8.0-staging.0", "v38.8.0", "v40.0.0-rc.0", "not-a-version")
+
+		releases := LatestReleasesByVersion(t.Context(), log, tags, "staging")
+		require.NotNil(t, releases.Latest)
+		require.NotNil(t, releases.Stable)
+		assert.Equal(t, "v38.9.0-staging.0", releases.Latest.Name)
+		assert.Equal(t, "v38.8.1", releases.Stable.Name)
+		assert.ElementsMatch(t, []string{"v38.8.1", "v38.9.0-staging.0", "v38.8.0-staging.0", "v38.8.0", "v40.0.0-rc.0", "not-a-version"}, releases.TagNames)
+
+		got, err := SemVerWithPrereleaseID("staging", VersionPrefixAuto).NextVersion(releases, MinorVersion, NextVersionTypeUndefined)
+		require.NoError(t, err)
+		assert.Equal(t, "v38.9.0-staging.1", got)
+	})
+
+	t.Run("hand-made tags above the stable line", func(t *testing.T) {
+		tags := tagsFromNames("v39.0.2-staging.0", "v39.0.1-staging.0", "v39.0.0-staging.0", "v38.8.3", "v38.9.0-staging.0")
+
+		releases := LatestReleasesByVersion(t.Context(), log, tags, "staging")
+		assert.Equal(t, "v39.0.2-staging.0", releases.Latest.Name)
+		assert.Equal(t, "v38.8.3", releases.Stable.Name)
+
+		got, err := SemVerWithPrereleaseID("staging", VersionPrefixAuto).NextVersion(releases, MinorVersion, NextVersionTypeUndefined)
+		require.NoError(t, err)
+		assert.Equal(t, "v39.0.2-staging.1", got)
+
+		got, err = SemVerWithPrereleaseID("staging", VersionPrefixAuto).NextVersion(releases, PatchVersion, NextVersionTypeUndefined)
+		require.NoError(t, err)
+		assert.Equal(t, "v39.0.2-staging.1", got)
+	})
+
+	t.Run("stable version above all pre-releases is the latest", func(t *testing.T) {
+		releases := LatestReleasesByVersion(t.Context(), log, tagsFromNames("v1.2.0-staging.3", "v1.2.0", "v1.1.0"), "staging")
+		assert.Equal(t, "v1.2.0", releases.Latest.Name)
+		assert.Same(t, releases.Latest, releases.Stable)
+	})
+
+	t.Run("no tags", func(t *testing.T) {
+		releases := LatestReleasesByVersion(t.Context(), log, nil, "staging")
+		assert.Nil(t, releases.Latest)
+		assert.Nil(t, releases.Stable)
+	})
 }

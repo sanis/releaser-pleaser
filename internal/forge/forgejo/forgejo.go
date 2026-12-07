@@ -93,6 +93,16 @@ func (f *Forgejo) LatestTags(ctx context.Context) (git.Releases, error) {
 		return git.Releases{}, err
 	}
 
+	if f.options.PrereleaseID != "" {
+		// With a pre-release identifier the forge order is not reliable, see [versioning.LatestReleasesByVersion].
+		gitTags := make([]git.Tag, 0, len(tags))
+		for _, fTag := range tags {
+			gitTags = append(gitTags, git.Tag{Hash: fTag.Commit.SHA, Name: fTag.Name})
+		}
+
+		return versioning.LatestReleasesByVersion(ctx, f.log, gitTags, f.options.PrereleaseID), nil
+	}
+
 	var releases git.Releases
 
 	for _, fTag := range tags {

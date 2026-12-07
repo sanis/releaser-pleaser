@@ -106,6 +106,16 @@ func (g *GitHub) LatestTags(ctx context.Context) (git.Releases, error) {
 		return git.Releases{}, err
 	}
 
+	if g.options.PrereleaseID != "" {
+		// With a pre-release identifier the forge order is not reliable, see [versioning.LatestReleasesByVersion].
+		gitTags := make([]git.Tag, 0, len(tags))
+		for _, ghTag := range tags {
+			gitTags = append(gitTags, git.Tag{Hash: ghTag.GetCommit().GetSHA(), Name: ghTag.GetName()})
+		}
+
+		return versioning.LatestReleasesByVersion(ctx, g.log, gitTags, g.options.PrereleaseID), nil
+	}
+
 	var releases git.Releases
 
 	for _, ghTag := range tags {

@@ -27,6 +27,7 @@ const (
 
 var (
 	ErrorPullRequestConflict = errors.New("conflict: pull request description was changed while releaser-pleaser was running")
+	ErrorProposedTagExists   = errors.New("the next version already exists as a tag")
 )
 
 // releaseCommitSubjectRegex matches the subject of the release commits that releaser-pleaser creates, see
@@ -255,6 +256,13 @@ func (rp *ReleaserPleaser) runReconcileReleasePR(ctx context.Context) error {
 		return err
 	}
 	logger.InfoContext(ctx, "next version", "version", nextVersion)
+
+	// With a pre-release identifier, a tag for the proposed version can already exist, e.g. when it was created
+	// by hand or by a run that failed half way. Merging a release pull request for it would only fail later when
+	// creating the release, with the pull request stuck in the pending state. Fail before opening or updating it.
+	if slices.Contains(releases.TagNames, nextVersion) {
+		return fmt.Errorf("%w: %s, refusing to open or update the release pull request", ErrorProposedTagExists, nextVersion)
+	}
 
 	changelogBaseTag := releases.Stable
 	analyzedCommitsForChangelog := analyzedCommitsForVersioning
